@@ -11,7 +11,7 @@
         }
 
         // --- APP VERSION ---
-        const APP_VERSION = "v2026.11.21.1842";
+        const APP_VERSION = "v2026.11.22.1915";
 
         // --- CANONICAL RTS TABLE ---
         // Single source of truth (see CLAUDE.md "RTS table"). Every e1RM / load
@@ -1148,7 +1148,7 @@
         // ONE definition of what a backup contains, shared by local export,
         // Gist backup, local import, and Gist restore — so the four can't drift.
         const BACKUP_PREFERENCES = ['appTheme', 'bgMode', 'timerSoundEnabled', 'ttsEnabled', 'officialSBDTotal', 'onboardingSkipped', 'techniqueBody', 'techniqueCues', 'videoRpeCalibration', 'videoAnalysisArchive', 'weekStart', 'gymBarbellWeightLb'];
-        const BACKUP_MIGRATIONS = ['exerciseDB_v1', 'exerciseDB_v2', 'exerciseDB_v3', 'prHistoryRTS_v2', 'actualBestsHistorySync_v2', 'prTimelineStaleSync_v1', 'seededTemplates_v1'];
+        const BACKUP_MIGRATIONS = ['exerciseDB_v1', 'exerciseDB_v2', 'exerciseDB_v3', 'exerciseDB_v4', 'prHistoryRTS_v2', 'actualBestsHistorySync_v2', 'prTimelineStaleSync_v1', 'seededTemplates_v1'];
         const isWorkoutStorageKey = key => /^.+_w\d+_d\d+$/.test(key);
         async function collectBackup(includePictures) {
             flushSessionState();
@@ -1856,7 +1856,7 @@
             // Pause bench variants
             '2ct pause bench': '2Ct Pause (bench)', '2-count pause bench (bench)': '2Ct Pause (bench)', '2-count pause bench (backoffs)': '2Ct Pause (bench)',
             '3ct pause bench': '3-Count Pause Bench (bench)', '3-count pause bench (backoffs)': '3-Count Pause Bench (bench)',
-            '2ct pause close grip bench': '2Ct Pause Close Grip Bench',
+            '2ct pause close grip bench': '2Ct Pause Close Grip (bench)', '2ct pause close grip (bench)': '2Ct Pause Close Grip (bench)',
             '2ct pause (deadlift)': '2Ct Pause (deadlift)',
             'pause (squat)': '2-Count Pause (squat)',
             // Backoff-slot duplicates fold into their parent lift
@@ -1908,7 +1908,7 @@
         // (Dumbbell)") merges into one record. IndexedDB history stays raw — it is
         // canonicalized at read time (charts, PR rebuild).
         function migrateExerciseDB() {
-            if (localStorage.getItem('exerciseDB_v3')) return;
+            if (localStorage.getItem('exerciseDB_v4')) return;
 
             // actualBests: highest e1RM wins per canonical name
             const bests = safeParse('actualBests', {});
@@ -1962,7 +1962,7 @@
                 localStorage.setItem('videoRpeCalibration', JSON.stringify(calibration.map(sample =>
                     sample && typeof sample.exercise === 'string' ? { ...sample, exercise: normalizeExName(sample.exercise) } : sample)));
             }
-            localStorage.setItem('exerciseDB_v3', '1');
+            localStorage.setItem('exerciseDB_v4', '1');
         }
         migrateExerciseDB();
 
