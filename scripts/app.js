@@ -11,7 +11,7 @@
         }
 
         // --- APP VERSION ---
-        const APP_VERSION = "v2026.11.22.1915";
+        const APP_VERSION = "v2026.12.06.1623";
 
         // --- CANONICAL RTS TABLE ---
         // Single source of truth (see CLAUDE.md "RTS table"). Every e1RM / load
@@ -1147,8 +1147,8 @@
         // ── Unified backup collection / restore ──────────────────────────────
         // ONE definition of what a backup contains, shared by local export,
         // Gist backup, local import, and Gist restore — so the four can't drift.
-        const BACKUP_PREFERENCES = ['appTheme', 'bgMode', 'timerSoundEnabled', 'ttsEnabled', 'officialSBDTotal', 'onboardingSkipped', 'techniqueBody', 'techniqueCues', 'videoRpeCalibration', 'videoAnalysisArchive', 'weekStart', 'gymBarbellWeightLb'];
-        const BACKUP_MIGRATIONS = ['exerciseDB_v1', 'exerciseDB_v2', 'exerciseDB_v3', 'exerciseDB_v4', 'prHistoryRTS_v2', 'actualBestsHistorySync_v2', 'prTimelineStaleSync_v1', 'seededTemplates_v1'];
+        const BACKUP_PREFERENCES = ['appTheme', 'bgMode', 'timerSoundEnabled', 'ttsEnabled', 'officialSBDTotal', 'onboardingSkipped', 'techniqueBody', 'techniqueCues', 'techniqueNotes', 'videoRpeCalibration', 'videoAnalysisArchive', 'weekStart', 'gymBarbellWeightLb'];
+        const BACKUP_MIGRATIONS = ['exerciseDB_v1', 'exerciseDB_v2', 'exerciseDB_v3', 'exerciseDB_v4', 'prHistoryRTS_v2', 'actualBestsHistorySync_v2', 'prTimelineStaleSync_v1', 'seededTemplates_v1', 'seededTemplates_v2'];
         const isWorkoutStorageKey = key => /^.+_w\d+_d\d+$/.test(key);
         async function collectBackup(includePictures) {
             flushSessionState();
@@ -7935,27 +7935,34 @@
             // 1. Get custom workouts from browser memory
             const customProgs = safeParse('customPrograms', {});
 
-            // Seed built-in templates into custom workouts on first load
-            // Seeded ONCE. Without the flag the template came back on every launch after
-            // being deleted. (It is in BACKUP_MIGRATIONS so a restore does not re-seed it.)
-            if (!localStorage.getItem('seededTemplates_v1') && !customProgs['Custom_caroline_girvan_fb']) {
-                customProgs['Custom_caroline_girvan_fb'] = {
-                    name: "Caroline Girvan Full Body",
+            // The Caroline Girvan template used to be seeded here. It is removed on every
+            // boot, so restoring an old backup does not bring it back.
+            if (customProgs.Custom_caroline_girvan_fb) {
+                delete customProgs.Custom_caroline_girvan_fb;
+                localStorage.setItem('customPrograms', JSON.stringify(customProgs));
+            }
+
+            // Technique test: seeded ONCE (seededTemplates_v2, in BACKUP_MIGRATIONS), so a
+            // deleted template stays deleted. Blocks use pct, not targetRpe, on purpose: a
+            // targetRpe block makes the target-set engine add a heavier set whenever the
+            // logged RPE is under target, and the test needs the same load for every variant.
+            // Blocks are not 'top' either, so a worse variant does not get the "No lift" toast.
+            if (!localStorage.getItem('seededTemplates_v2') && !customProgs.Custom_technique_test) {
+                const lift = (name, testSets, notes) => ({ name, type: 'main', notes, blocks: [
+                    { type: 'backoff', sets: 1, reps: 3, pct: 0.80, restSec: 150 },
+                    { type: 'backoff', sets: testSets, reps: 3, pct: 0.85, restSec: 210 }
+                ] });
+                customProgs.Custom_technique_test = {
+                    name: 'Technique test',
                     weeks: { 1: { 1: [
-                        { name: "Dumbbell High Squat", type: "accessory", notes: "30s work / 30s rest. Deep squat with dumbbells at shoulders. Controlled tempo, full range of motion.", blocks: [{ type: "work", sets: 3, reps: 10, targetRpe: 8 }] },
-                        { name: "Dumbbell Sumo Deadlift Squat", type: "accessory", notes: "30s work / 30s rest. Wide stance, toes out, dumbbell between legs. Squat down and drive through heels.", blocks: [{ type: "work", sets: 3, reps: 10, targetRpe: 8 }] },
-                        { name: "Dumbbell Static Lunge", type: "accessory", notes: "30s work / 30s rest. Switch leg every set. Stay in split stance and pulse up and down.", blocks: [{ type: "work", sets: 3, reps: 10, targetRpe: 8 }] },
-                        { name: "Dumbbell Romanian Deadlift", type: "accessory", notes: "30s work / 30s rest. Shoulder blades together, knees slightly bent, push hips back.", blocks: [{ type: "work", sets: 3, reps: 10, targetRpe: 8 }] },
-                        { name: "Dumbbell Shoulder Press", type: "accessory", notes: "30s work / 30s rest. Can use 1 or 2 dumbbells. Full lockout overhead.", blocks: [{ type: "work", sets: 3, reps: 10, targetRpe: 8 }] },
-                        { name: "Dumbbell Bent Over Row", type: "accessory", notes: "30s work / 30s rest. Switch arm every set. Let muscles lengthen at bottom, draw elbow up slowly.", blocks: [{ type: "work", sets: 3, reps: 10, targetRpe: 8 }] },
-                        { name: "Dumbbell Chest Press", type: "accessory", notes: "30s work / 30s rest. Lying on floor or bench. Controlled lower, press up.", blocks: [{ type: "work", sets: 3, reps: 10, targetRpe: 8 }] },
-                        { name: "Dumbbell Pullover", type: "accessory", notes: "30s work / 30s rest. Lying on bench or floor. Slight bend in elbows, stretch lats at bottom.", blocks: [{ type: "work", sets: 3, reps: 10, targetRpe: 8 }] },
-                        { name: "Plank", type: "accessory", notes: "Hold for 2 minutes total. Break into sets if needed.", blocks: [{ type: "work", sets: 1, reps: 1, targetRpe: 10 }] }
+                        lift('Squat', 4, "Technique test. Change one thing only (grip width, stance, foot angle...). Set 1 is a feeler at 80%. Then four triples at the same load, 85% (about RPE 7.5): sets 1 and 4 are variant A, sets 2 and 3 variant B. Log RPE on every set and tap the set number to note the variant. Same load, lower RPE wins. Repeat the test once before you switch, then write the winner in the technique guide's Notes."),
+                        lift('Bench Press', 4, "Technique test. Change one thing only (grip width, stance, foot angle...). Set 1 is a feeler at 80%. Then four triples at the same load, 85% (about RPE 7.5): sets 1 and 4 are variant A, sets 2 and 3 variant B. Log RPE on every set and tap the set number to note the variant. Same load, lower RPE wins. Repeat the test once before you switch, then write the winner in the technique guide's Notes."),
+                        lift('Deadlift', 3, "Technique test. Change one thing only (grip width, stance, foot angle...). Set 1 is a feeler at 80%. Then three triples at the same load, 85% (about RPE 7.5): sets 1 and 3 are variant A, set 2 variant B. Log RPE on every set and tap the set number to note the variant. Same load, lower RPE wins. Repeat the test once before you switch, then write the winner in the technique guide's Notes.")
                     ] } }
                 };
                 localStorage.setItem('customPrograms', JSON.stringify(customProgs));
             }
-            localStorage.setItem('seededTemplates_v1', '1');
+            localStorage.setItem('seededTemplates_v2', '1');
 
             // 2. SAFETY CHECK: If db (from database.js) doesn't exist, create it
             if (typeof window.db === 'undefined') window.db = {};

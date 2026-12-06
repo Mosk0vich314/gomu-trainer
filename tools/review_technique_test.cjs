@@ -116,6 +116,19 @@ const http = require('node:http');
         for (const id of ['bp-bend', 'bp-pull', 'bp-away']) await guide.locator(`[data-pin="${id}"]`).click();
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('techniqueCues')).bench), ['bp-pull', 'bp-away']);
         assert.equal(await page.evaluate(async () => JSON.parse((await collectBackup(false)).preferences.techniqueCues).bench.length), 2);
+        // Notes: free text per lift, saved as typed, backed up, rendered as text.
+        const noteText = 'Grip: ring finger on the ring, 7.0 vs 7.5 <b>x</b>';
+        await guide.getByRole('tab', { name: 'Notes' }).click();
+        await guide.locator('.tg-notes').fill(noteText);
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('techniqueNotes')).bench), noteText);
+        assert.equal(await page.evaluate(async () => JSON.parse((await collectBackup(false)).preferences.techniqueNotes).bench), noteText);
+        assert.equal(await page.evaluate(() => BACKUP_PREFERENCES.includes('techniqueNotes')), true);
+        await guide.getByRole('tab', { name: 'Squat' }).click();
+        assert.equal(await guide.locator('.tg-notes').inputValue(), '');
+        await guide.getByRole('tab', { name: 'Bench' }).click();
+        assert.equal(await guide.locator('.tg-notes').inputValue(), noteText);
+        assert.equal(await guide.locator('.tg-panel b').count(), 0);
+        await guide.getByRole('tab', { name: 'Cues' }).click();
         // Switch lift and variant: cues and setup follow.
         await guide.getByRole('tab', { name: 'Deadlift' }).click();
         assert.deepEqual(await guide.locator('.tg-cue-phase').allInnerTexts(), ['Start', 'Off the floor', 'Past the knees', 'Lockout']);
@@ -139,11 +152,13 @@ const http = require('node:http');
         assert.equal(await page.locator('#history-overlay').isVisible(), true);
         await page.evaluate(() => document.getElementById('history-overlay').style.display = 'none');
         await page.getByRole('button', { name: 'Bench Press technique guide', exact: true }).click();
+        await guide.getByRole('tab', { name: 'Notes' }).click();
+        assert.equal(await guide.locator('.tg-notes').inputValue(), noteText, 'the note survives closing the guide');
         await guide.getByRole('button', { name: 'My body' }).click();
         for (const width of [320, 390, 768, 1280]) {
             await page.setViewportSize({ width, height: 900 });
             for (const id of ['bench', 'squat', 'deadlift']) {
-                for (const tab of ['Setup', 'Cues', 'Width', 'Fixes']) {
+                for (const tab of ['Setup', 'Cues', 'Width', 'Fixes', 'Notes']) {
                     await page.evaluate(id => openTechniqueGuide(id), id);
                     await guide.getByRole('tab', { name: tab }).click();
                     const overflow = await guide.locator('.tg-body, .tg-model, .tg-read').evaluateAll(els => els.some(el => el.scrollWidth > el.clientWidth + 1));

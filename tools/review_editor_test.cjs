@@ -146,6 +146,43 @@ const http = require('node:http');
         await confirmOk();
         assert.equal(await page.evaluate(id => !safeParse('userPrograms', {})[id] && !db[id], copy.id), true);
 
+        // Seeded templates: Caroline is removed every boot; Technique test is seeded once.
+        const seed = await page.evaluate(async () => {
+            localStorage.setItem('customPrograms', JSON.stringify({ Custom_caroline_girvan_fb: { name: 'Caroline Girvan Full Body', weeks: { 1: { 1: [{ name: 'Plank', type: 'accessory', blocks: [{ sets: 1, reps: 1 }] }] } } } }));
+            localStorage.removeItem('seededTemplates_v2');
+            delete db.Custom_caroline_girvan_fb; delete db.Custom_technique_test;
+            await initApp();
+            const t = db.Custom_technique_test;
+            const day = t ? t.weeks[1][1] : [];
+            const out = {
+                carolineDb: !!db.Custom_caroline_girvan_fb,
+                carolineStore: 'Custom_caroline_girvan_fb' in safeParse('customPrograms', {}),
+                name: t && t.name,
+                names: day.map(e => e.name),
+                main: day.every(e => e.type === 'main'),
+                noRpe: day.every(e => e.blocks.every(b => b.targetRpe === undefined)),
+                // Not 'top': a worse variant at RPE 8.5 must not get the "No lift" toast.
+                noTop: day.every(e => e.blocks.every(b => b.type !== 'top')),
+                feelers: day.map(e => [e.blocks[0].sets, e.blocks[0].reps, e.blocks[0].pct, e.blocks[0].restSec]),
+                tests: day.map(e => [e.blocks[1].sets, e.blocks[1].reps, e.blocks[1].pct, e.blocks[1].restSec]),
+                migrations: ['seededTemplates_v1', 'seededTemplates_v2'].every(k => BACKUP_MIGRATIONS.includes(k))
+            };
+            const store = safeParse('customPrograms', {});
+            delete store.Custom_technique_test;
+            localStorage.setItem('customPrograms', JSON.stringify(store));
+            delete db.Custom_technique_test;
+            await initApp();
+            out.reseeded = !!db.Custom_technique_test;
+            return out;
+        });
+        assert.deepEqual(seed, {
+            carolineDb: false, carolineStore: false, name: 'Technique test',
+            names: ['Squat', 'Bench Press', 'Deadlift'], main: true, noRpe: true, noTop: true,
+            feelers: [[1, 3, 0.8, 150], [1, 3, 0.8, 150], [1, 3, 0.8, 150]],
+            tests: [[4, 3, 0.85, 210], [4, 3, 0.85, 210], [3, 3, 0.85, 210]],
+            migrations: true, reseeded: false
+        });
+
         assert.deepEqual(errors, []);
         console.log('PASS: new program from the controls, validation, library card, runs as a database program, no editing mid-session, layout change restarts progress, editable copy of a built-in keeps hidden fields, Gist leaves copies out, restore keeps them, reload, delete.');
     } finally {

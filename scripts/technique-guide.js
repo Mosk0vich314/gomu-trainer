@@ -1,10 +1,11 @@
 /* Technique guide for the three lifts: a side-view schematic drawn to the lifter's
    own proportions, a setup sequence and glanceable cues. One file, no build step.
-   Storage: techniqueBody (measurements + variants) and techniqueCues (pinned cues),
-   both listed in BACKUP_PREFERENCES in app.js. */
+   Storage: techniqueBody (measurements + variants), techniqueCues (pinned cues) and
+   techniqueNotes (the lifter's own notes per lift), all listed in BACKUP_PREFERENCES in app.js. */
 (() => {
     const LIFTS = ['squat', 'bench', 'deadlift'];
     const BODY_KEY = 'techniqueBody', CUES_KEY = 'techniqueCues', MAX_PINS = 2;
+    const NOTES_KEY = 'techniqueNotes', NOTES_MAX = 2000;
     const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), r0 = v => Math.round(v);
     const ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
@@ -75,6 +76,16 @@
             });
         } catch (e) { /* keep empty */ }
     }
+    // { squat, bench, deadlift }: free text, e.g. the variant that won a technique test.
+    let notes = {};
+    function loadNotes() {
+        notes = {};
+        try {
+            const saved = JSON.parse(localStorage.getItem(NOTES_KEY) || 'null');
+            if (saved && typeof saved === 'object') LIFTS.forEach(l => { if (typeof saved[l] === 'string') notes[l] = saved[l].slice(0, NOTES_MAX); });
+        } catch (e) { /* keep empty */ }
+    }
+    function saveNotes() { try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch (e) { /* storage full or blocked */ } }
     function savePins() { try { localStorage.setItem(CUES_KEY, JSON.stringify(pins)); } catch (e) { /* ignore */ } }
 
     /* ---------- kinematics (cm, x toward the toes, y up) ---------- */
@@ -476,7 +487,7 @@
     const cueShown = (lift, c) => !c.only || (lift === 'deadlift' && (c.only === 'sumo') === store.sumo);
     function cueById(lift, id) { return GUIDE[lift].cues.find(c => c.id === id); }
 
-    loadBody(); loadPins();
+    loadBody(); loadPins(); loadNotes();
 
     /* Label for the workout card: the pinned cues, or "Technique" when none are pinned. */
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -535,7 +546,7 @@
                 </section>
                 <section class="tg-read">
                     <div class="tg-tabs" role="tablist" aria-label="Guide">
-                        ${[['setup', 'Setup'], ['cues', 'Cues'], ['width', 'Width'], ['fixes', 'Fixes']].map(([id, label]) => `<button type="button" role="tab" data-tab="${id}">${label}</button>`).join('')}
+                        ${[['setup', 'Setup'], ['cues', 'Cues'], ['width', 'Width'], ['fixes', 'Fixes'], ['notes', 'Notes']].map(([id, label]) => `<button type="button" role="tab" data-tab="${id}">${label}</button>`).join('')}
                     </div>
                     <div class="tg-panel" role="tabpanel" tabindex="-1"></div>
                 </section>
@@ -563,6 +574,7 @@
             const field = event.target.dataset.field, wkey = event.target.dataset.width;
             if (wkey) { store.w[wkey] = +event.target.value; saveBody(); renderModel(); syncWidths(); }
             else if (field) { store[field] = +event.target.value; saveBody(); syncBodyForm(); renderAll(); }
+            else if (event.target.classList.contains('tg-notes')) { notes[view.lift] = event.target.value.slice(0, NOTES_MAX); saveNotes(); }
             else if (event.target.classList.contains('tg-scrub')) { stop(); const v = event.target.value / 100; view.dir = v < view.ph ? -1 : 1; setPose(v); }
         });
         $('.tg-bodyform').addEventListener('submit', event => event.preventDefault());
@@ -647,6 +659,11 @@
                 </section>`).join('')
                 + `<p class="tg-note">The teal band under each slider is the usual range for your build, and the tick is where to start. Your settings are saved and used in Setup. Finger landmarks assume a hand about 9 cm wide and rings 81 cm apart; some squat and deadlift bars are marked differently.</p>`;
             syncWidths();
+        } else if (view.tab === 'notes') {
+            panel.innerHTML = `<label class="tg-notes-label" for="tg-notes">What works for you on the ${g.label.toLowerCase()}: the grip or stance that won a technique test, cues that clicked.</label>
+                <textarea class="tg-notes" id="tg-notes" maxlength="${NOTES_MAX}" rows="8" placeholder="e.g. Grip: index finger on the ring. Felt half an RPE easier than one finger in."></textarea>
+                <p class="tg-note">Saved on this phone as you type, and in your backups.</p>`;
+            panel.querySelector('.tg-notes').value = notes[view.lift] || '';
         } else {
             panel.innerHTML = `<dl class="tg-fixes">${g.fixes.map(([see, fix]) => `<div><dt>${see}</dt><dd>${fix}</dd></div>`).join('')}</dl>`;
         }
