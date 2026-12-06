@@ -11,7 +11,7 @@
         }
 
         // --- APP VERSION ---
-        const APP_VERSION = "v2026.12.06.1623";
+        const APP_VERSION = "v2026.12.06.1651";
 
         // --- CANONICAL RTS TABLE ---
         // Single source of truth (see CLAUDE.md "RTS table"). Every e1RM / load
@@ -982,25 +982,20 @@
                 const customProgs = safeParse('customPrograms', {});
                 let html = typeof userProgramsLibraryHtml === 'function' ? userProgramsLibraryHtml() : ''; // scripts/program-editor.js
                 html += `<button class="action-btn btn-start" style="padding: 12px; margin-bottom: 10px; font-size: 14px; border-style: dashed;" onclick="startCustomWorkout()">Start an empty workout</button>`;
-                html += `<div style="display:flex;gap:8px;margin-bottom:15px;">
-                    <button class="reset-btn" style="flex:1;padding:10px;font-size:12px;text-align:center;display:flex;align-items:center;justify-content:center;gap:5px;" onclick="exportCustomWorkout()">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-                        Export
-                    </button>
-                    <button class="reset-btn" style="flex:1;padding:10px;font-size:12px;text-align:center;display:flex;align-items:center;justify-content:center;gap:5px;" onclick="importCustomWorkout()">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 18 12 22 8 18"/><line x1="12" y1="22" x2="12" y2="9"/></svg>
-                        Import
-                    </button>
-                </div>`;
+                html += `<button type="button" class="ws-import" onclick="openWorkoutImport()">${WS_ICONS.import}Import a workout</button>`;
 
                 Object.keys(customProgs).forEach(pid => {
+                    const count = workoutExercises(customProgs[pid]).length;
                     html += `
-                    <div class="program-card" role="button" tabindex="0" data-program-id="${escapeHtml(pid)}" onclick="startProgram(this.dataset.programId)" style="cursor: pointer;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                            <h3 class="program-title" style="margin: 0;">${escapeHtml(customProgs[pid].name)}</h3>
-                            <button class="program-delete" aria-label="Delete custom workout" onclick="event.stopPropagation(); deleteCustomProgram(this.closest('.program-card').dataset.programId)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                    <div class="program-card" role="button" tabindex="0" data-program-id="${escapeHtml(pid)}" onclick="startProgram(this.dataset.programId)">
+                        <div class="pe-card-row">
+                            <h3 class="program-title">${escapeHtml(customProgs[pid].name)}</h3>
+                            <span class="pe-card-tools">
+                                <button type="button" class="program-delete ws-share-btn" aria-label="Share workout" onclick="event.stopPropagation(); openWorkoutShare(this.closest('.program-card').dataset.programId)">${WS_ICONS.share}</button>
+                                <button type="button" class="program-delete" aria-label="Delete custom workout" onclick="event.stopPropagation(); deleteCustomProgram(this.closest('.program-card').dataset.programId)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                            </span>
                         </div>
-                        <p class="program-desc" style="margin: 0;">Custom workout</p>
+                        <p class="program-desc">Single workout, ${count} exercise${count === 1 ? '' : 's'}</p>
                     </div>`;
                 });
                 customFolderContent.innerHTML = html;
@@ -1050,10 +1045,11 @@
                 card.style.borderColor = '';
 
                 const sessions = programSessions(pid);
-                if (sessions.length) {
+                // A single workout (Custom_) has no weeks to count; its card says how many exercises.
+                if (sessions.length && !pid.startsWith('Custom_')) {
                     const weekCount = Object.keys(db[pid].weeks).length;
                     const perWeek = Math.max(...Object.values(db[pid].weeks).map(days => Object.keys(days).length));
-                    card.insertAdjacentHTML('beforeend', `<span class="program-meta"><strong>${weekCount}</strong> wk<small>${perWeek} days a week</small></span>`);
+                    card.insertAdjacentHTML('beforeend', `<span class="program-meta"><strong>${weekCount}</strong> wk<small>${perWeek} day${perWeek === 1 ? '' : 's'} a week</small></span>`);
                 }
                 const finished = sessions.length > 0 && sessions.every(x => x.done);
                 const running = pid === mainProgram && !finished;
@@ -8661,51 +8657,182 @@
         };
 
 
-        // ── Feature 5: P2P Workout Sharing (Base64) ──────────────────────────
-        window.exportCustomWorkout = function() {
+        // ── Sharing single workouts ───────────────────────────────────────────
+        // A custom workout leaves the phone as a .json file (share sheet, or a download)
+        // or as one line of text for a chat; "Import a workout" takes either back, plus
+        // the old Base64 format ({ pid, data }). An import never replaces anything: it
+        // lands on a free Custom_ id, and a name already in use gets " (2)", " (3)" ...
+        const WS_ICONS = {
+            share: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
+            import: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 11 12 15 8 11"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
+            close: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>'
+        };
+        function workoutExercises(prog) {
+            const weeks = (prog && prog.weeks) || {};
+            return Object.keys(weeks).sort((a, b) => a - b).flatMap(w =>
+                Object.keys(weeks[w] || {}).sort((a, b) => a - b).flatMap(d => Array.isArray(weeks[w][d]) ? weeks[w][d] : []));
+        }
+        function workoutSetsLabel(ex) {
+            return (ex.blocks || []).map(b => {
+                const sets = Number(b.sets) || 0;
+                const reps = b.durationMin ? `${b.durationMin} min` : (Number(b.reps) > 0 ? b.reps : 'AMRAP');
+                return `${sets} × ${reps}`;
+            }).join(', ');
+        }
+        function workoutSharePayload(prog) {
+            return { app: 'gomu-trainer', kind: 'workout', v: 1, workout: { name: prog.name, weeks: prog.weeks } };
+        }
+        function workoutFileName(name) {
+            const slug = String(name || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+            return `gomu-${slug || 'workout'}.json`;
+        }
+        // Text or file content -> { name, weeks }. Throws when it is not a workout.
+        function parseSharedWorkout(text) {
+            const raw = String(text || '').trim();
+            let obj = null;
+            try { obj = JSON.parse(raw); } catch (e) {
+                try { obj = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/\s+/g, ''))))); } catch (e2) { obj = null; }
+            }
+            const prog = obj && typeof obj === 'object' ? (obj.kind === 'workout' ? obj.workout : obj.data) : null;
+            if (!prog || typeof prog.name !== 'string' || !prog.name.trim() || !isValidProgram(prog)) throw new Error('not a workout');
+            return { name: prog.name.trim(), weeks: prog.weeks };
+        }
+        function addImportedWorkout(prog) {
             const progs = safeParse('customPrograms', {});
-            const keys = Object.keys(progs);
-            if (keys.length === 0) { alert('No custom workouts to export.'); return; }
-            let pid;
-            if (keys.length === 1) {
-                pid = keys[0];
-            } else {
-                const names = keys.map((k, i) => `${i + 1}. ${progs[k].name}`).join('\n');
-                const choice = prompt(`Choose a workout to export:\n${names}\n\nEnter number:`);
-                const idx = parseInt(choice) - 1;
-                if (isNaN(idx) || idx < 0 || idx >= keys.length) return;
-                pid = keys[idx];
+            const taken = new Set(Object.values(progs).map(p => p && p.name));
+            let name = prog.name;
+            if (taken.has(name)) {
+                const base = name.replace(/ \(\d+\)$/, '');
+                let n = 2;
+                while (taken.has(`${base} (${n})`)) n++;
+                name = `${base} (${n})`;
             }
-            const payload = JSON.stringify({ pid, data: progs[pid] });
-            const b64 = btoa(unescape(encodeURIComponent(payload)));
-            if (navigator.clipboard) {
-                navigator.clipboard.writeText(b64).then(() => alert(`"${progs[pid].name}" copied to clipboard as Base64. Share it with the Import button.`));
-            } else {
-                prompt('Copy this Base64 string:', b64);
-            }
+            let stamp = Date.now(), pid = 'Custom_' + stamp;
+            while (progs[pid] || db[pid]) pid = 'Custom_' + (++stamp);
+            progs[pid] = { name, weeks: prog.weeks };
+            localStorage.setItem('customPrograms', JSON.stringify(progs));
+            db[pid] = progs[pid]; // open-able straight away, not after a restart
+            return pid;
+        }
+
+        let wsSheet = null, wsCloseTimer = 0;
+        function workoutSheet() {
+            if (wsSheet) return wsSheet;
+            wsSheet = document.createElement('div');
+            wsSheet.id = 'workout-share';
+            wsSheet.className = 'bottom-sheet-overlay';
+            wsSheet.innerHTML = '<div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-title"></div>';
+            wsSheet.addEventListener('click', e => {
+                if (e.target === wsSheet || e.target.closest('.ws-close')) closeWorkoutSheet();
+            });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape' && wsSheet.style.display === 'flex') closeWorkoutSheet(); });
+            document.body.appendChild(wsSheet);
+            return wsSheet;
+        }
+        function showWorkoutSheet(html) {
+            const overlay = workoutSheet();
+            clearTimeout(wsCloseTimer);
+            overlay.querySelector('.bottom-sheet').innerHTML = '<div class="sheet-handle"></div>' + html;
+            overlay.style.display = 'flex';
+            requestAnimationFrame(() => overlay.classList.add('open'));
+            return overlay.querySelector('.bottom-sheet');
+        }
+        function closeWorkoutSheet() {
+            if (!wsSheet) return;
+            wsSheet.classList.remove('open');
+            clearTimeout(wsCloseTimer);
+            wsCloseTimer = setTimeout(() => { wsSheet.style.display = 'none'; }, 300);
+        }
+        const wsHead = title => `<div class="ws-head"><h2 class="ws-title" id="ws-title">${escapeHtml(title)}</h2><button type="button" class="ws-close" aria-label="Close">${WS_ICONS.close}</button></div>`;
+
+        window.openWorkoutShare = function(pid) {
+            const prog = safeParse('customPrograms', {})[pid];
+            if (!prog) return;
+            const list = workoutExercises(prog);
+            const sets = list.reduce((n, ex) => n + (ex.blocks || []).reduce((m, b) => m + (Number(b.sets) || 0), 0), 0);
+            const sheet = showWorkoutSheet(`${wsHead(prog.name)}
+                <p class="ws-sum">${list.length} exercise${list.length === 1 ? '' : 's'}, ${sets} set${sets === 1 ? '' : 's'}</p>
+                <ol class="ws-list">${list.map(ex => `<li><span class="ws-ex-name">${escapeHtml(ex.name)}</span><span class="ws-ex-sets">${escapeHtml(workoutSetsLabel(ex))}</span></li>`).join('')}</ol>
+                <div class="ws-actions">
+                    <button type="button" class="ws-primary" data-ws="file">${WS_ICONS.share}Share as file</button>
+                    <button type="button" class="ws-secondary" data-ws="copy">Copy as text</button>
+                </div>
+                <p class="ws-status" role="status"></p>
+                <p class="ws-hint">A file can go to Drive, WhatsApp or your files; the text fits in any chat. Either one comes back in with Import a workout.</p>`);
+            const payload = workoutSharePayload(prog);
+            const status = sheet.querySelector('.ws-status');
+            sheet.querySelector('[data-ws="file"]').onclick = async () => {
+                const fileName = workoutFileName(prog.name);
+                const text = JSON.stringify(payload, null, 2);
+                try {
+                    if (navigator.share && navigator.canShare) {
+                        const f = new File([text], fileName, { type: 'text/plain' });
+                        if (navigator.canShare({ files: [f] })) {
+                            await navigator.share({ files: [f], title: prog.name });
+                            status.textContent = 'Shared.';
+                            return;
+                        }
+                    }
+                } catch (err) {
+                    if (err.name === 'AbortError') return; // the lifter closed the share sheet
+                }
+                const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+                const a = document.createElement('a');
+                a.href = url; a.download = fileName;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                status.textContent = `Saved to Downloads as ${fileName}.`;
+            };
+            const copyBtn = sheet.querySelector('[data-ws="copy"]');
+            copyBtn.onclick = async () => {
+                const text = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+                try {
+                    await navigator.clipboard.writeText(text);
+                    copyBtn.textContent = 'Copied';
+                    status.textContent = 'Paste it in a chat or a note.';
+                    setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy as text'; }, 2500);
+                } catch (e) {
+                    // Clipboard blocked: hand the text over to select by hand.
+                    status.textContent = 'Copying was blocked. Select the text below and copy it.';
+                    const box = document.createElement('textarea');
+                    box.className = 'ws-paste'; box.readOnly = true; box.value = text;
+                    status.after(box); box.focus(); box.select();
+                }
+            };
+            sheet.querySelector('[data-ws="file"]').focus({ preventScroll: true });
         };
 
-        window.importCustomWorkout = function() {
-            const b64 = prompt('Paste the Base64 workout string here:');
-            if (!b64) return;
-            try {
-                const payload = JSON.parse(decodeURIComponent(escape(atob(b64.trim()))));
-                if (!payload || !payload.data || typeof payload.data.name !== 'string' || !payload.data.name || !isValidProgram(payload.data)) throw new Error('Invalid format');
-                const progs = safeParse('customPrograms', {});
-                // The pasted id is never trusted: the workout always lands on a free
-                // Custom_ id, so it cannot replace a built-in program.
-                let targetPid = typeof payload.pid === 'string' && /^Custom_[\w-]+$/.test(payload.pid) ? payload.pid : 'Custom_' + Date.now();
-                if (progs[targetPid] || db[targetPid]) targetPid = 'Custom_' + Date.now();
-                progs[targetPid] = payload.data;
-                localStorage.setItem('customPrograms', JSON.stringify(progs));
-                db[targetPid] = payload.data; // open-able straight away, not after a restart
+        window.openWorkoutImport = function() {
+            const sheet = showWorkoutSheet(`${wsHead('Import a workout')}
+                <label class="ws-primary ws-file">${WS_ICONS.import}Choose a file<input type="file" accept=".json,application/json,text/plain"></label>
+                <p class="ws-or">Or paste the text from Copy as text</p>
+                <textarea class="ws-paste" rows="4" aria-label="Shared workout text" spellcheck="false" autocapitalize="off"></textarea>
+                <button type="button" class="ws-secondary ws-wide" data-ws="import">Import</button>
+                <p class="ws-error" role="alert" hidden></p>`);
+            const error = sheet.querySelector('.ws-error');
+            const take = text => {
+                let prog;
+                try { prog = parseSharedWorkout(text); } catch (e) {
+                    error.textContent = 'This is not a Gomu workout. Pick the .json file that was shared, or paste the whole text.';
+                    error.hidden = false;
+                    return;
+                }
+                const pid = addImportedWorkout(prog);
+                closeWorkoutSheet();
                 updateLibraryUI();
                 const folder = document.getElementById('custom-folder');
                 if (folder) folder.open = true;
-                alert(`Imported "${payload.data.name}" successfully!`);
-            } catch(e) {
-                alert('Invalid or corrupted Base64 string. Could not import.');
-            }
+                const card = document.querySelector(`#custom-folder-content .program-card[data-program-id="${CSS.escape(pid)}"]`);
+                if (card) { card.classList.add('ws-new'); card.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+            };
+            sheet.querySelector('input[type="file"]').onchange = async e => {
+                const f = e.target.files && e.target.files[0];
+                if (!f) return;
+                take(f.size > 2e6 ? '' : await f.text());
+            };
+            sheet.querySelector('[data-ws="import"]').onclick = () => take(sheet.querySelector('.ws-paste').value);
+            sheet.querySelector('.ws-paste').addEventListener('input', () => { error.hidden = true; });
         };
 
 

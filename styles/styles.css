@@ -2094,3 +2094,50 @@ details[open] > summary > .folder-chevron { transform: rotate(180deg); }
 .appearance-settings .theme-swatch.active { border-color: var(--accent); transform: none; }
 .pr-sbd-weight { font-size: 34px; white-space: nowrap; }
 .pr-sbd-unit { font-size: 12px; }
+
+/* ── Sharing single workouts (Library ▸ Custom) ─────────────────────── */
+.ws-import {
+    width: 100%; min-height: 48px; margin: 0 0 8px; display: flex; align-items: center; justify-content: center; gap: 8px;
+    border: 1px dashed var(--line-strong, var(--border)); border-radius: 12px; background: none;
+    color: var(--text-main); font: 800 14px var(--font-body); cursor: pointer;
+}
+.program-delete.ws-share-btn { color: var(--text-main); }
+#workout-share .bottom-sheet { max-width: 560px; margin: 0 auto; box-shadow: none; padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
+.ws-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ws-title { margin: 0; min-width: 0; font: 800 34px/0.95 var(--font-display); color: var(--text-main); overflow-wrap: anywhere; }
+.ws-close {
+    width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center;
+    border: 1px solid var(--line-soft, var(--border)); border-radius: 10px; background: none; color: var(--text-main); cursor: pointer;
+}
+.ws-sum { margin: 6px 0 14px; font-size: 13px; font-weight: 700; color: var(--text-muted); }
+/* The preview reads like the day's sheet: lift on the left, prescription on the right. */
+.ws-list { list-style: none; margin: 0 0 18px; padding: 0; border-top: 1px solid var(--line-soft, var(--border)); max-height: 38vh; overflow-y: auto; }
+.ws-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line-soft, var(--border)); }
+.ws-ex-name { min-width: 0; font-size: 15px; font-weight: 700; color: var(--text-main); overflow-wrap: anywhere; }
+.ws-ex-sets { flex-shrink: 0; max-width: 55%; text-align: right; font: 700 20px/1.05 var(--font-display); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.ws-actions { display: grid; gap: 8px; }
+.ws-primary {
+    min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px;
+    border: 0; border-radius: 12px; background: var(--accent-fill); color: var(--on-accent); font: 800 15px var(--font-body); cursor: pointer;
+}
+.ws-secondary {
+    min-height: 48px; border: 1px solid var(--line-strong, var(--border)); border-radius: 12px; background: none;
+    color: var(--text-main); font: 800 14px var(--font-body); cursor: pointer;
+}
+.ws-wide { width: 100%; }
+.ws-file input { display: none; }
+.ws-status { min-height: 1.4em; margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--teal); overflow-wrap: anywhere; }
+.ws-hint { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); max-width: 60ch; }
+.ws-or { margin: 18px 0 8px; font-size: 13px; font-weight: 700; color: var(--text-muted); }
+.ws-paste {
+    display: block; width: 100%; box-sizing: border-box; min-height: 96px; margin: 0 0 8px; padding: 12px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--surface-sunken, var(--input-bg));
+    color: var(--text-main); font: 16px/1.4 var(--font-body); resize: vertical; word-break: break-all;
+}
+.ws-status + .ws-paste { margin-top: 8px; }
+.ws-error { margin: 10px 0 0; font-size: 13px; font-weight: 700; line-height: 1.4; color: var(--danger); }
+.ws-import:focus-visible, .ws-primary:focus-visible, .ws-secondary:focus-visible, .ws-close:focus-visible, .ws-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A just-imported workout shows where it landed. */
+.program-card.ws-new { animation: ws-new 1.8s ease-out; }
+@keyframes ws-new { from { background: rgba(var(--accent-rgb), 0.16); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .program-card.ws-new { animation: none; } }
