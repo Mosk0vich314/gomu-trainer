@@ -11,7 +11,7 @@
         }
 
         // --- APP VERSION ---
-        const APP_VERSION = "v2026.12.06.1651";
+        const APP_VERSION = "v2026.12.06.1713";
 
         // --- CANONICAL RTS TABLE ---
         // Single source of truth (see CLAUDE.md "RTS table"). Every e1RM / load
@@ -5524,10 +5524,10 @@
                             </div>`;
                         } else {
                             const setNote = savedSession[`${rowId}_note`];
-                            const noteTapAttr = !isCompleted ? `onclick="openSetNote('${rowId}')" style="cursor:pointer;" title="Tap to add a set note"` : '';
+                            const noteTapAttr = !isCompleted ? `class="set-num" onclick="openSetNote('${rowId}')" title="Tap to add a set note"` : '';
                             setHtml = `
                             <div class="set-row">
-                                <span ${noteTapAttr}>${s}${setNote ? '<span style="color:var(--teal);font-size:9px;vertical-align:top;"> ●</span>' : ''}</span>
+                                <span ${noteTapAttr}>${s}${setNote ? '<span class="set-note-dot" aria-label="Has a note"></span>' : ''}</span>
                                 <span><input type="number" id="${repsInputId}" class="${repsClass}" data-rowid="${rowId}" value="${repsValue}" placeholder="${isAmrap ? 'max' : ''}" ${isAmrap ? 'aria-label="Reps achieved (AMRAP)"' : ''} inputmode="numeric" ${disabledAttr}></span>
                                 <span><input type="number" id="${rpeInputId}" class="${rpeClass}" data-rowid="${rowId}" data-targetrpe="${isAmrap ? '10' : (block.targetRpe || '')}" value="${rpeValue}" step="0.5" inputmode="none" oninput="if(window.colorizeRpe) window.colorizeRpe(this)" ${disabledAttr}></span>
                                 ${bwOnly ? '<span class="bw-only-load">Bodyweight</span>' : `<span style="position:relative; display:flex; align-items:center; justify-content:center; width: 100%;">
@@ -5538,7 +5538,7 @@
                                 </span>
                                 ${e1rmCell}`}
                                 <span class="check-circle ${isChecked}" id="${checkId}" data-rest="${restSeconds}" ${restFixed ? 'data-restfixed="true"' : ''} data-blocktype="${block.type}" ${isSupersetNext ? 'data-superset="true"' : ''} ${isActivation ? 'data-myotype="activation"' : ''} ${isMyoBackoff ? 'data-myotype="backoff"' : ''} ${isDropSet ? `data-myotype="drop" data-dropfactor="${block.dropFactor || ''}"` : ''} onclick="toggleCheck(this)"></span>
-                            </div>${setNote ? `<div style="font-size:11px;color:var(--text-muted);font-style:italic;padding:0 16px 6px;text-align:left;">↳ ${escapeHtml(setNote)}</div>` : ''}`;
+                            </div>${setNote ? `<div class="set-note-line">${escapeHtml(setNote)}</div>` : ''}`;
                         }
 
                         const videoCaption = videoAnalysisCaption(savedSession[`${rowId}_video`]);
@@ -6044,17 +6044,76 @@
 
         // Per-set note: tap the set number to attach a short note (equipment, cues, pain flags).
         // Stored in the session blob as `${rowId}_note`, carried into the history log by generateSummary.
+        // The app's own sheet, not a browser prompt. Chips add common notes as comma-separated
+        // items; Variant A and B (technique tests) replace each other in place. Save note or
+        // Enter saves, Escape / backdrop / Cancel leave the note as it was, Remove note deletes it.
+        const SET_NOTE_CHIPS = [['Variant A', 'ab'], ['Variant B', 'ab'], null, ['Belt'], ['Sleeves'], ['Wraps'], ['Straps'], ['Paused']];
+        let setNoteSheet = null;
+        function toggleNoteItem(text, label, group) {
+            const items = String(text || '').split(',').map(t => t.trim()).filter(Boolean);
+            const same = t => t.toLowerCase() === label.toLowerCase();
+            const at = items.findIndex(same);
+            if (at >= 0) { items.splice(at, 1); return items.join(', '); }
+            const siblings = group ? SET_NOTE_CHIPS.filter(c => c && c[1] === group && c[0] !== label).map(c => c[0].toLowerCase()) : [];
+            const sib = items.findIndex(t => siblings.includes(t.toLowerCase()));
+            if (sib >= 0) items[sib] = label; else items.push(label);
+            return items.join(', ');
+        }
         window.openSetNote = function(rowId) {
             const workoutKey = getWorkoutKey();
-            const saved = safeParse(workoutKey, {});
-            const current = saved[`${rowId}_note`] || '';
-            const v = prompt('Set note (belt, cues, tweaks…):', current);
-            if (v === null) return;
-            const session = safeParse(workoutKey, {});
-            if (v.trim()) session[`${rowId}_note`] = v.trim();
-            else delete session[`${rowId}_note`];
-            localStorage.setItem(workoutKey, JSON.stringify(session));
-            renderWorkout();
+            const noteKey = `${rowId}_note`;
+            const current = safeParse(workoutKey, {})[noteKey] || '';
+            const m = String(rowId).match(/^ex-(\d+)_b\d+_s(\d+)/);
+            const ex = m ? (getActiveExercises(currentProgram, selectedWeek, selectedDay, workoutKey) || [])[+m[1]] : null;
+            const repsInput = document.getElementById(`${rowId}_reps`);
+            const numCell = repsInput && repsInput.closest('.set-row') ? repsInput.closest('.set-row').querySelector(':scope > span') : null;
+            const setLabel = numCell && numCell.firstChild ? numCell.firstChild.textContent.trim() : (m ? m[2] : '');
+            const reps = repsInput ? repsInput.value : '';
+            const load = loadFieldKg(document.getElementById(`${rowId}_load`));
+            const rpeInput = document.getElementById(`${rowId}_rpe`);
+            const rpe = rpeInput ? rpeInput.value : '';
+            const context = (load ? `${kgDisp(load)} ${unitSuffix()} × ${reps || '?'}` : (reps ? `${reps} reps` : '')) + (rpe ? ` @ ${rpe}` : '');
+            const title = `${ex ? ex.name + ', ' : ''}set ${setLabel}`;
+
+            setNoteSheet = setNoteSheet || createSheet('set-note-sheet', 'sn-title');
+            const sheet = setNoteSheet.show(`
+                <div class="sn-head">
+                    <div class="sn-titles"><h2 class="sn-title" id="sn-title">${escapeHtml(title)}</h2>${context ? `<p class="sn-context">${escapeHtml(context)}</p>` : ''}</div>
+                    <button type="button" class="sn-save" data-sn="save">Save note</button>
+                </div>
+                <div class="sn-chips" role="group" aria-label="Quick notes">${SET_NOTE_CHIPS.map(c => c ? `<button type="button" class="sn-chip" data-chip="${escapeHtml(c[0])}" data-group="${c[1] || ''}" aria-pressed="false">${escapeHtml(c[0])}</button>` : '<span class="sn-chip-sep" aria-hidden="true"></span>').join('')}</div>
+                <textarea class="sn-text" rows="3" maxlength="200" enterkeyhint="done" placeholder="A cue, the grip, what felt off" aria-label="Note for set ${escapeHtml(setLabel)}"></textarea>
+                <div class="sn-foot">
+                    ${current ? '<button type="button" class="sn-remove" data-sn="remove">Remove note</button>' : ''}
+                    <button type="button" class="sn-cancel" data-sheet-close>Cancel</button>
+                </div>`);
+            const box = sheet.querySelector('.sn-text');
+            box.value = current;
+            const syncChips = () => {
+                const items = box.value.split(',').map(t => t.trim().toLowerCase());
+                sheet.querySelectorAll('.sn-chip').forEach(b => b.setAttribute('aria-pressed', String(items.includes(b.dataset.chip.toLowerCase()))));
+            };
+            const commit = value => {
+                saveSessionState(noteKey, value ? value : undefined);
+                flushSessionState();
+                setNoteSheet.close();
+                renderWorkout();
+            };
+            syncChips();
+            box.addEventListener('input', syncChips);
+            box.addEventListener('keydown', e => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); commit(box.value.trim()); }
+            });
+            sheet.querySelectorAll('.sn-chip').forEach(b => b.addEventListener('click', () => {
+                box.value = toggleNoteItem(box.value, b.dataset.chip, b.dataset.group);
+                syncChips();
+                box.focus({ preventScroll: true });
+            }));
+            sheet.querySelector('[data-sn="save"]').addEventListener('click', () => commit(box.value.trim()));
+            const remove = sheet.querySelector('[data-sn="remove"]');
+            if (remove) remove.addEventListener('click', () => commit(''));
+            box.focus({ preventScroll: true });
+            box.setSelectionRange(box.value.length, box.value.length);
         };
 
         window.submitSwapExercise = function() {
@@ -8716,35 +8775,41 @@
             return pid;
         }
 
-        let wsSheet = null, wsCloseTimer = 0;
-        function workoutSheet() {
-            if (wsSheet) return wsSheet;
-            wsSheet = document.createElement('div');
-            wsSheet.id = 'workout-share';
-            wsSheet.className = 'bottom-sheet-overlay';
-            wsSheet.innerHTML = '<div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-title"></div>';
-            wsSheet.addEventListener('click', e => {
-                if (e.target === wsSheet || e.target.closest('.ws-close')) closeWorkoutSheet();
-            });
-            document.addEventListener('keydown', e => { if (e.key === 'Escape' && wsSheet.style.display === 'flex') closeWorkoutSheet(); });
-            document.body.appendChild(wsSheet);
-            return wsSheet;
+        // One bottom sheet per id, built on first use. A tap on the backdrop, Escape or
+        // anything marked [data-sheet-close] closes it. Used by sharing and the set note.
+        function createSheet(id, labelId) {
+            let el = null, timer = 0;
+            const api = {
+                show(html) {
+                    if (!el) {
+                        el = document.createElement('div');
+                        el.id = id;
+                        el.className = 'bottom-sheet-overlay';
+                        el.innerHTML = `<div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="${labelId}"></div>`;
+                        el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-sheet-close]')) api.close(); });
+                        document.addEventListener('keydown', e => { if (e.key === 'Escape' && el.style.display === 'flex') api.close(); });
+                        document.body.appendChild(el);
+                    }
+                    clearTimeout(timer);
+                    const sheet = el.querySelector('.bottom-sheet');
+                    sheet.innerHTML = '<div class="sheet-handle"></div>' + html;
+                    el.style.display = 'flex';
+                    requestAnimationFrame(() => el.classList.add('open'));
+                    return sheet;
+                },
+                close() {
+                    if (!el) return;
+                    el.classList.remove('open');
+                    clearTimeout(timer);
+                    timer = setTimeout(() => { el.style.display = 'none'; }, 300);
+                }
+            };
+            return api;
         }
-        function showWorkoutSheet(html) {
-            const overlay = workoutSheet();
-            clearTimeout(wsCloseTimer);
-            overlay.querySelector('.bottom-sheet').innerHTML = '<div class="sheet-handle"></div>' + html;
-            overlay.style.display = 'flex';
-            requestAnimationFrame(() => overlay.classList.add('open'));
-            return overlay.querySelector('.bottom-sheet');
-        }
-        function closeWorkoutSheet() {
-            if (!wsSheet) return;
-            wsSheet.classList.remove('open');
-            clearTimeout(wsCloseTimer);
-            wsCloseTimer = setTimeout(() => { wsSheet.style.display = 'none'; }, 300);
-        }
-        const wsHead = title => `<div class="ws-head"><h2 class="ws-title" id="ws-title">${escapeHtml(title)}</h2><button type="button" class="ws-close" aria-label="Close">${WS_ICONS.close}</button></div>`;
+        let wsSheetApi = null;
+        function showWorkoutSheet(html) { return (wsSheetApi = wsSheetApi || createSheet('workout-share', 'ws-title')).show(html); }
+        function closeWorkoutSheet() { if (wsSheetApi) wsSheetApi.close(); }
+        const wsHead = title => `<div class="ws-head"><h2 class="ws-title" id="ws-title">${escapeHtml(title)}</h2><button type="button" class="ws-close" aria-label="Close" data-sheet-close>${WS_ICONS.close}</button></div>`;
 
         window.openWorkoutShare = function(pid) {
             const prog = safeParse('customPrograms', {})[pid];

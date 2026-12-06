@@ -2141,3 +2141,27 @@ details[open] > summary > .folder-chevron { transform: rotate(180deg); }
 .program-card.ws-new { animation: ws-new 1.8s ease-out; }
 @keyframes ws-new { from { background: rgba(var(--accent-rgb), 0.16); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .program-card.ws-new { animation: none; } }
+
+/* ── Set note (tap a set number during a workout) ───────────────────── */
+.set-num { cursor: pointer; }
+.set-note-dot { display: inline-block; width: 5px; height: 5px; margin-left: 2px; vertical-align: top; border-radius: 50%; background: var(--teal-fill, var(--teal)); }
+.set-note-line { padding: 0 16px 6px; font-size: 12px; font-style: italic; line-height: 1.35; color: var(--text-muted); text-align: left; overflow-wrap: anywhere; }
+.set-note-line::before { content: '↳ '; font-style: normal; }
+#set-note-sheet .bottom-sheet { max-width: 560px; margin: 0 auto; box-shadow: none; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+/* Save sits in the header, where the keyboard cannot cover it. */
+.sn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.sn-titles { min-width: 0; }
+.sn-title { margin: 0; font: 800 30px/0.95 var(--font-display); color: var(--text-main); overflow-wrap: anywhere; }
+.sn-context { margin: 4px 0 0; font: 700 19px/1.1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.sn-save { flex-shrink: 0; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent-fill); color: var(--on-accent); font: 800 14px var(--font-body); cursor: pointer; }
+.sn-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.sn-chip { position: relative; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-strong, var(--border)); border-radius: 999px; background: none; color: var(--text-main); font: 700 13px var(--font-body); cursor: pointer; }
+.sn-chip::before { content: ''; position: absolute; inset: -4px 0; }
+.sn-chip[aria-pressed="true"] { background: var(--teal-fill, var(--teal)); border-color: var(--teal-fill, var(--teal)); color: var(--on-teal); }
+.sn-chip-sep { width: 1px; height: 22px; margin: 0 4px; background: var(--line-strong, var(--border)); }
+.sn-text { display: block; width: 100%; box-sizing: border-box; min-height: 84px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-sunken, var(--input-bg)); color: var(--text-main); font: 16px/1.4 var(--font-body); resize: none; }
+#set-note-sheet .sn-text:focus, #set-note-sheet .sn-text:focus-visible { outline: none; box-shadow: none; border-color: var(--accent-fill); }
+.sn-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.sn-remove { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--danger); font: 700 14px var(--font-body); cursor: pointer; }
+.sn-cancel { margin-left: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong, var(--border)); border-radius: 12px; background: none; color: var(--text-main); font: 800 14px var(--font-body); cursor: pointer; }
+.sn-save:focus-visible, .sn-chip:focus-visible, .sn-remove:focus-visible, .sn-cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
