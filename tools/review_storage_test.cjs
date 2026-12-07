@@ -34,7 +34,7 @@ function harness() {
         setTimeout: (fn, ms) => { const id = nextTimer++; timers.set(id, { fn, ms }); return id; },
         clearTimeout: id => timers.delete(id), requestAnimationFrame: fn => fn(),
         renderHistory() {}, updateDashboard() {}, renderDayPills() {}, renderStats() {}, checkOnboarding() {}, updateLibraryUI() {},
-        showConfirm: async () => true, alert() {}, location: { reload() {} },
+        showConfirm: async () => true, showNotice: async () => true, location: { reload() {} },
         kgDisp: value => value, unitSuffix: () => 'kg', fmtShortDate: () => 'Today'
     });
     context.window = context;

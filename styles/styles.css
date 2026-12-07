@@ -1983,7 +1983,7 @@ details[open] > summary > .folder-chevron { transform: rotate(180deg); }
 .chart-headline-val { display: block; font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 0.9; color: var(--accent); font-variant-numeric: tabular-nums; }
 .chart-headline-val small { font-family: var(--font-body); font-size: 15px; font-weight: 700; color: var(--text-muted); }
 .chart-headline-sub { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
-.chart-range-row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 18px; }
+.chart-range-row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
 .chart-range-pill { font-family: var(--font-body); font-size: 12px; letter-spacing: 0; min-height: 36px; padding: 0 12px; }
 .heatmap-card { padding: 16px 16px 14px; margin-bottom: 15px; }
 
@@ -2165,3 +2165,27 @@ details[open] > summary > .folder-chevron { transform: rotate(180deg); }
 .sn-remove { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--danger); font: 700 14px var(--font-body); cursor: pointer; }
 .sn-cancel { margin-left: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong, var(--border)); border-radius: 12px; background: none; color: var(--text-main); font: 800 14px var(--font-body); cursor: pointer; }
 .sn-save:focus-visible, .sn-chip:focus-visible, .sn-remove:focus-visible, .sn-cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Value sheet: the app's own prompt() (empty weight of a machine, exercise timer target) */
+#value-sheet .bottom-sheet { max-width: 560px; margin: 0 auto; box-shadow: none; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.vs-context { margin: 6px 0 0; font: 600 14px/1.35 var(--font-body); color: var(--text-muted); }
+.vs-field { display: flex; align-items: baseline; gap: 8px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-sunken, var(--input-bg)); cursor: text; }
+.vs-field:focus-within { border-color: var(--accent-fill); }
+.vs-input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--text-main); font: 800 44px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+#value-sheet .vs-input, #value-sheet .vs-input:focus { background: transparent; border: 0; box-shadow: none; }
+/* The field's border shows focus (:focus-within), so the global focus ring would draw a second box. */
+#value-sheet .vs-input:focus-visible { outline: none !important; }
+.vs-input::placeholder { color: var(--text-muted); opacity: 0.5; }
+.vs-suffix { font: 700 16px var(--font-body); color: var(--text-muted); }
+
+/* e1RM chart: tap or drag across a point for the set behind it */
+#chart-container { touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.chart-svg { display: block; cursor: pointer; }
+.chart-tip { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 1px; padding: 8px 12px 9px; border: 1px solid var(--line-strong, var(--border)); border-radius: 12px; background: var(--surface-row, var(--input-bg)); white-space: nowrap; pointer-events: none; }
+.chart-tip[hidden] { display: none; }
+.chart-tip::after { content: ''; position: absolute; left: var(--caret-x, 50%); bottom: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border: inherit; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.chart-tip.below::after { bottom: auto; top: -6px; border-width: 1px 0 0 1px; }
+.ct-date { font: 700 11px var(--font-body); color: var(--text-muted); }
+.ct-name { font: 700 12px var(--font-body); color: var(--text-main); max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.ct-set { font: 800 24px/1.05 var(--font-display); font-variant-numeric: tabular-nums; color: var(--text-main); }
+.ct-set small { font: 700 13px var(--font-body); color: var(--text-muted); }
+.ct-e1rm { font: 800 12px var(--font-body); color: var(--accent); font-variant-numeric: tabular-nums; }

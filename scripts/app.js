@@ -11,7 +11,7 @@
         }
 
         // --- APP VERSION ---
-        const APP_VERSION = "v2026.12.06.1713";
+        const APP_VERSION = "v2026.12.08.0002";
 
         // --- CANONICAL RTS TABLE ---
         // Single source of truth (see CLAUDE.md "RTS table"). Every e1RM / load
@@ -826,6 +826,13 @@
             });
         }
 
+        // The confirm modal with one button: the app's own alert(). Never use the browser's.
+        function showNotice(title, message, okText = 'OK') {
+            const cancelBtn = document.getElementById('confirm-cancel');
+            cancelBtn.style.display = 'none';
+            return showConfirm(title, message, okText).finally(() => { cancelBtn.style.display = ''; });
+        }
+
         async function initApp() {
             await bootDatabase(); // CRITICAL: Wait for history to load into memory
 
@@ -937,7 +944,7 @@
         (function() {
             const TABS = ['library-screen', 'home-screen', 'history-screen'];
             const WORKOUT_SCREENS = new Set(['workout-screen', 'stats-screen', 'summary-screen']);
-            const SWIPE_ZONES = '.hist-swipable, .swipable, .stat-swipable, .swipe-wrapper, .slider-container, .pill-scroll, .spine, .modal-overlay, .bottom-sheet, .bottom-sheet-overlay, #data-sheet, #data-sheet-overlay, [data-no-tab-swipe], input, textarea, select, button, a, [role="button"]';
+            const SWIPE_ZONES = '.hist-swipable, .swipable, .stat-swipable, .swipe-wrapper, .slider-container, .pill-scroll, .spine, .modal-overlay, .bottom-sheet, .bottom-sheet-overlay, #data-sheet, #data-sheet-overlay, [data-no-tab-swipe], #chart-container, input, textarea, select, button, a, [role="button"]';
             let touchStartX = 0, touchStartY = 0, touchStartTime = 0;
             let canSwipeTab = false;
             document.addEventListener('touchstart', function(e) {
@@ -1402,15 +1409,15 @@
 
         window.restoreFromGist = async function() {
             const pat = localStorage.getItem('gistPAT') || '';
-            if (!pat.trim()) { alert('Add your GitHub PAT first.'); return; }
+            if (!pat.trim()) { showNotice('GitHub token needed', 'Add your GitHub PAT first.'); return; }
             const idInput = document.getElementById('gist-id-input');
             const gistId = (idInput && idInput.value.trim()) || localStorage.getItem('gistId') || '';
-            if (!gistId) { alert('Enter the Gist ID to restore from.'); return; }
+            if (!gistId) { showNotice('Gist ID needed', 'Enter the Gist ID to restore from.'); return; }
             const restoreBtn = document.querySelector('[onclick="restoreFromGist()"]');
             if (restoreBtn) { restoreBtn.innerText = 'Restoring…'; restoreBtn.disabled = true; }
             try {
                 const resp = await fetch(`https://api.github.com/gists/${gistId}`, { headers: { 'Authorization': `token ${pat}` } });
-                if (!resp.ok) { alert('Could not fetch gist. Check your PAT and Gist ID.'); return; }
+                if (!resp.ok) { showNotice('Restore failed', 'Could not fetch the gist. Check your PAT and Gist ID.'); return; }
                 const data = await resp.json();
                 const file = data.files?.['gomu-trainer-backup.json'];
                 let content = file?.content;
@@ -1420,14 +1427,14 @@
                     if (!raw.ok) throw new Error('Could not download the complete backup.');
                     content = await raw.text();
                 }
-                if (!content) { alert('No backup file found in this gist.'); return; }
+                if (!content) { showNotice('Restore failed', 'No backup file found in this gist.'); return; }
                 const backup = JSON.parse(content);
                 await applyBackup(backup); // full restore; history merged by id, never truncated
                 localStorage.setItem('gistId', gistId);
-                alert('Restored successfully! Reloading…');
+                await showNotice('Restored', 'Your backup is back in place. The app will reload.', 'Reload');
                 window.location.reload();
             } catch(e) {
-                alert('Restore failed: ' + e.message);
+                showNotice('Restore failed', e.message);
             } finally {
                 if (restoreBtn) { restoreBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 17 12 21 16 17"/><line x1="12" y1="3" x2="12" y2="21"/></svg> Restore from Gist'; restoreBtn.disabled = false; }
             }
@@ -1499,10 +1506,11 @@
             return v > 0 ? v : 0;
         }
         // The "Empty 40 kg" chip beside the equipment chip. Blank clears it.
-        window.editEquipmentBase = function(exName) {
-            const what = getEquipmentMode(exName) === 'plate1' ? 'the bar on the landmine' : 'the machine or bar';
-            const current = hasEquipmentBase(exName) ? entryFromKg(getEquipmentBaseKg(exName)) : '';
-            const v = prompt(`Empty weight of ${what}, no plates (${unitSuffix()}):`, current);
+        window.editEquipmentBase = async function(exName) {
+            const what = getEquipmentMode(exName) === 'plate1' ? 'The bar on the landmine' : 'The machine or bar';
+            const has = hasEquipmentBase(exName);
+            const current = has ? entryFromKg(getEquipmentBaseKg(exName)) : '';
+            const v = await askValue({ title: 'Empty weight', context: `${exName}. ${what} with no plates loaded.`, value: current, suffix: unitSuffix(), placeholder: '0', clearText: has ? 'Clear' : '' });
             if (v === null) return;
             const store = safeParse('equipmentBase', {});
             const key = normalizeExName(exName);
@@ -2123,13 +2131,13 @@
 
         function startProgram(programId) {
             if (!db[programId] || !db[programId].weeks) {
-                alert("⚠️ This program hasn't been injected with data yet! Run your Python script first.");
+                showNotice('Program not ready', "This program has no data yet.");
                 return;
             }
             const programWeeks = Object.keys(db[programId].weeks).sort((a,b) => a - b);
 
             if (programWeeks.length === 0) {
-                alert("⚠️ This program hasn't been injected with data yet! Run your Python script first.");
+                showNotice('Program not ready', "This program has no data yet.");
                 return;
             }
 
@@ -2863,15 +2871,17 @@
                 // Canonical-name match: merges data logged under aliases (and multiple
                 // same-lift entries within one session, e.g. a "(Backoffs)" slot)
                 const matches = (log.details || []).filter(e => normalizeExName(e.name) === exName);
-                const allSets = matches.flatMap(m => m.sets || []);
-                if(allSets.length > 0) {
-                    let maxE1RM = Math.max(...allSets.map(s => getE1RM(s.load, s.reps, s.rpe)));
-                    if(maxE1RM > 0) {
-                        const ts = parseInt(log.id);
-                        const dateKey = localDateKey(new Date(ts));
-                        if(!dayMap[dateKey] || maxE1RM > dayMap[dateKey].value) {
-                            dayMap[dateKey] = { value: parseFloat(maxE1RM.toFixed(1)), ts };
-                        }
+                // Keep the set that produced the day's best e1RM: the tap bubble shows it.
+                let best = null;
+                matches.forEach(m => (m.sets || []).forEach(s => {
+                    const e = getE1RM(s.load, s.reps, s.rpe);
+                    if (e > 0 && (!best || e > best.e)) best = { e, set: s, name: m.name };
+                }));
+                if (best) {
+                    const ts = parseInt(log.id);
+                    const dateKey = localDateKey(new Date(ts));
+                    if(!dayMap[dateKey] || best.e > dayMap[dateKey].value) {
+                        dayMap[dateKey] = { value: parseFloat(best.e.toFixed(1)), ts, set: best.set, name: best.name };
                     }
                 }
             });
@@ -2901,65 +2911,66 @@
                     + `<span class="chart-headline-sub">Estimated 1RM${delta !== 0 ? `, ${delta > 0 ? '+' : '−'}${kgDisp(Math.abs(delta))} ${unitSuffix()} over this range` : ''}</span>`;
             }
 
-            let w = container.clientWidth; 
-            let h = 140; 
-            let padding = 20; 
-            let minV = Math.min(...data.map(d => d.value));
-            let maxV = Math.max(...data.map(d => d.value));
-            let range = maxV - minV; 
-            if(range === 0) range = 10; 
-            
-            // --- NEW: GENERATE BACKGROUND GRID ---
+            // Plot in the lifter's unit so the y-axis ticks land on round numbers.
+            const toUnit = kg => isLbs() ? kg * LB_PER_KG : kg;
+            const w = container.clientWidth;
+            const h = 170;
+            const left = 34, right = 10, top = 16, bottom = h - 24;
+            const plotW = Math.max(40, w - left - right);
+            const vals = data.map(d => toUnit(d.value));
+            let lo = Math.min(...vals), hi = Math.max(...vals);
+            // Nice tick step for about three to four intervals.
+            const span = Math.max(hi - lo, toUnit(4));
+            const raw = span / 3, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+            const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) || 10 * mag;
+            lo = Math.floor(lo / step) * step;
+            hi = Math.ceil(hi / step) * step;
+            if (hi - lo < step * 2) hi = lo + step * 2;
+            const yOf = v => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
+            const xOf = i => left + 8 + (data.length === 1 ? 0 : i / (data.length - 1)) * (plotW - 16);
+            const tickDec = step % 1 ? 1 : 0;
+            const FONT = 'font-family="Sofia Sans Extra Condensed, Sofia Sans, sans-serif"';
+
             let gridHtml = '';
-            
-            // 4 Horizontal lines for scale
-            for (let i = 0; i < 4; i++) {
-                let y = padding + (i * ((h - 2 * padding) / 3));
-                gridHtml += `<line x1="10" y1="${y}" x2="${w - 10}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="4 4" />`;
+            for (let v = lo; v <= hi + step / 2; v += step) {
+                const y = yOf(v);
+                gridHtml += `<line x1="${left}" y1="${y}" x2="${w - right}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="4 4"/>`
+                    + `<text x="${left - 6}" y="${y + 3.5}" fill="var(--text-muted)" font-size="11" font-weight="700" text-anchor="end" ${FONT}>${v.toFixed(tickDec)}</text>`;
             }
-            
-            // Vertical lines marking each workout
-            data.forEach((d, i) => {
-                let x = (i / (data.length - 1)) * (w - 40) + 20;
-                gridHtml += `<line x1="${x}" y1="${padding}" x2="${x}" y2="${h - padding}" stroke="var(--line-soft)" stroke-width="1" />`;
-            });
-            
-            let points = data.map((d, i) => {
-                let x = (i / (data.length - 1)) * (w - 40) + 20; 
-                let y = h - padding - ((d.value - minV) / range) * (h - 2 * padding);
-                return `${x},${y}`;
-            }).join(' ');
-            
+
+            // Long ranges cross years: label months with the year instead of days.
+            const spanDays = (data[data.length - 1].ts - data[0].ts) / 86400000;
             const fmtDate = ts => {
                 const d = new Date(ts);
+                if (spanDays > 200) return `${d.toLocaleDateString('en-US', { month: 'short' })} '${String(d.getFullYear()).slice(2)}`;
                 return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
             };
-
-            // With many points (long ranges) thin the labels so they don't overlap:
-            // value labels only on the all-time-max and latest point, ~5 date labels.
             const many = data.length > 9;
-            const maxIdx = data.reduce((mi, d, i, arr) => d.value > arr[mi].value ? i : mi, 0);
-            const dateStep = Math.max(1, Math.ceil(data.length / 5));
-            let circles = data.map((d, i) => {
-                let x = (i / (data.length - 1)) * (w - 40) + 20;
-                let y = h - padding - ((d.value - minV) / range) * (h - 2 * padding);
-                const showVal = !many || i === maxIdx || i === data.length - 1;
-                const showDate = !many || i % dateStep === 0 || i === data.length - 1;
-                let svg = `<circle cx="${x}" cy="${y}" r="${many ? 3 : 5}" fill="var(--bg)" stroke="var(--accent)" stroke-width="2"/>`;
-                if (showVal) svg += `<text x="${x}" y="${y - 12}" fill="var(--text-main)" font-size="11" font-weight="800" text-anchor="middle" font-family="Sofia Sans Extra Condensed, Sofia Sans, sans-serif">${d.value}kg</text>`;
-                if (showDate) svg += `<text x="${x}" y="${h + 14}" fill="var(--text-muted)" font-size="9" text-anchor="middle" font-family="Sofia Sans Extra Condensed, Sofia Sans, sans-serif">${fmtDate(d.ts)}</text>`;
+            const maxIdx = vals.reduce((mi, v, i) => v > vals[mi] ? i : mi, 0);
+            const pts = data.map((d, i) => ({ x: xOf(i), y: yOf(vals[i]) }));
+            // Date labels: the last point always, then left to right wherever there is room.
+            const GAP = 46, n = data.length;
+            const labelled = new Set([n - 1]);
+            let prevX = -Infinity, prevText = '';
+            for (let i = 0; i < n - 1; i++) {
+                const t = fmtDate(data[i].ts);
+                if (pts[i].x - prevX >= GAP && pts[n - 1].x - pts[i].x >= GAP && t !== prevText) {
+                    labelled.add(i); prevX = pts[i].x; prevText = t;
+                }
+            }
+            const circles = pts.map((p, i) => {
+                let svg = `<circle cx="${p.x}" cy="${p.y}" r="${many ? 3.5 : 5}" fill="var(--bg)" stroke="var(--accent)" stroke-width="2"/>`;
+                // The y-axis carries the scale; the peak keeps its number so the best reads at a glance.
+                if (i === maxIdx) svg += `<text x="${p.x}" y="${p.y - 10}" fill="var(--text-main)" font-size="12" font-weight="800" text-anchor="middle" ${FONT}>${kgDisp(data[i].value)}</text>`;
+                if (labelled.has(i) && !(i === n - 1 && n > 1 && fmtDate(data[i].ts) === prevText))
+                    svg += `<text x="${p.x}" y="${h - 6}" fill="var(--text-muted)" font-size="11" text-anchor="middle" ${FONT}>${fmtDate(data[i].ts)}</text>`;
                 return svg;
             }).join('');
-            
-            // Build gradient fill polygon (line points + bottom corners)
-            const ptArr = data.map((d, i) => {
-                let x = (i / (data.length - 1)) * (w - 40) + 20;
-                let y = h - padding - ((d.value - minV) / range) * (h - 2 * padding);
-                return `${x},${y}`;
-            });
-            const fillPoly = [...ptArr, `${(w-40)+20},${h-padding}`, `20,${h-padding}`].join(' ');
 
-            container.innerHTML = `<svg width="100%" height="${h}" style="overflow:visible;">
+            const line = pts.map(p => `${p.x},${p.y}`).join(' ');
+            const fillPoly = `${line} ${pts[pts.length - 1].x},${bottom} ${pts[0].x},${bottom}`;
+
+            container.innerHTML = `<svg class="chart-svg" width="100%" height="${h}" style="overflow:visible;">
                                       <defs>
                                         <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
                                           <stop offset="0%"   stop-color="var(--accent)" stop-opacity="0.25"/>
@@ -2967,11 +2978,86 @@
                                         </linearGradient>
                                       </defs>
                                       ${gridHtml}
+                                      <line class="chart-guide" x1="0" y1="${top}" x2="0" y2="${bottom}" stroke="var(--line-strong, var(--border))" stroke-width="1" visibility="hidden"/>
                                       <polygon points="${fillPoly}" fill="url(#chartFill)" class="chart-fill"/>
-                                      <polyline points="${points}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="chart-line"/>
+                                      <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="chart-line"/>
                                       ${circles}
-                                   </svg>`;
+                                      <circle class="chart-sel" r="7" fill="var(--accent-fill)" stroke="var(--bg)" stroke-width="3" visibility="hidden"/>
+                                   </svg><div class="chart-tip" role="status" aria-live="polite" hidden></div>`;
+            bindChartTips(container, data, pts);
         };
+
+        // Tap (or drag across) the e1RM chart: a bubble names the set behind the point.
+        let chartTipIdx = -1;
+        function bindChartTips(container, data, pts) {
+            chartTipIdx = -1;
+            const svg = container.querySelector('.chart-svg');
+            const tip = container.querySelector('.chart-tip');
+            const sel = svg.querySelector('.chart-sel');
+            const guide = svg.querySelector('.chart-guide');
+            const hide = () => {
+                chartTipIdx = -1;
+                tip.hidden = true;
+                sel.setAttribute('visibility', 'hidden');
+                guide.setAttribute('visibility', 'hidden');
+            };
+            const show = i => {
+                chartTipIdx = i;
+                const d = data[i], p = pts[i], s = d.set || {};
+                const reps = Number(s.reps) || 0;
+                const load = Number(s.load) || 0;
+                const rpe = s.rpe !== '' && s.rpe != null && isFinite(parseFloat(s.rpe)) ? parseFloat(s.rpe) : null;
+                const named = d.name && d.name !== currentChartEx ? `<span class="ct-name">${escapeHtml(d.name)}</span>` : '';
+                tip.innerHTML = `<span class="ct-date">${escapeHtml(fmtShortDate(d.ts))}</span>${named}`
+                    + `<span class="ct-set">${kgDisp(load)}<small> ${unitSuffix()}</small> × ${reps}${rpe !== null ? `<small> @ ${rpe}</small>` : ''}</span>`
+                    + `<span class="ct-e1rm">e1RM ${kgDisp(d.value)} ${unitSuffix()}</span>`;
+                tip.hidden = false;
+                sel.setAttribute('cx', p.x); sel.setAttribute('cy', p.y);
+                sel.setAttribute('visibility', 'visible');
+                guide.setAttribute('x1', p.x); guide.setAttribute('x2', p.x);
+                guide.setAttribute('visibility', 'visible');
+                // Above the point, flipped below when it would leave the chart's top; kept inside the card.
+                const cw = container.clientWidth, tw = tip.offsetWidth, th = tip.offsetHeight;
+                const x = Math.min(Math.max(p.x - tw / 2, 0), cw - tw);
+                const below = p.y - th - 14 < -8;
+                tip.style.left = x + 'px';
+                tip.style.top = (below ? p.y + 14 : p.y - th - 14) + 'px';
+                tip.classList.toggle('below', below);
+                tip.style.setProperty('--caret-x', Math.min(Math.max(p.x - x, 12), tw - 12) + 'px');
+            };
+            const nearest = e => {
+                const r = svg.getBoundingClientRect();
+                const x = e.clientX - r.left;
+                let best = 0;
+                pts.forEach((p, i) => { if (Math.abs(p.x - x) < Math.abs(pts[best].x - x)) best = i; });
+                return best;
+            };
+            let dragging = false, startIdx = -1, moved = false;
+            svg.addEventListener('pointerdown', e => {
+                dragging = true; moved = false;
+                startIdx = chartTipIdx;
+                const i = nearest(e);
+                if (i !== chartTipIdx) show(i);
+            });
+            svg.addEventListener('pointermove', e => {
+                if (!dragging) return;
+                const i = nearest(e);
+                if (i !== chartTipIdx) { moved = true; show(i); }
+            });
+            const end = e => {
+                if (!dragging) return;
+                dragging = false;
+                // A second tap on the point that is already open closes it.
+                if (e.type === 'pointerup' && !moved && startIdx !== -1 && startIdx === chartTipIdx) hide();
+            };
+            svg.addEventListener('pointerup', end);
+            svg.addEventListener('pointercancel', end);
+            container._hideTip = hide;
+        }
+        document.addEventListener('pointerdown', e => {
+            const c = document.getElementById('chart-container');
+            if (c && c._hideTip && chartTipIdx !== -1 && !c.contains(e.target)) c._hideTip();
+        }, true);
 
     // Muscle involvement rules: pattern → { muscle: percentage }
     const MUSCLE_RULES = [
@@ -3783,7 +3869,7 @@
         window.openVariationPctModal = function(exIndex, exName, parentName) {
             const parentRM = getResolved1RM(parentName);
             if (!(parentRM > 0)) {
-                alert(`Set a ref 1RM for ${parentName} first, then link this variation to it.`);
+                showNotice('Reference 1RM needed', `Set a reference 1RM for ${parentName} first, then link this variation to it.`);
                 return;
             }
             const currentRM = getResolved1RM(exName);
@@ -4735,7 +4821,7 @@
             URL.revokeObjectURL(url);
 
             // Alert the user so it doesn't happen silently
-            alert("Backup saved! Check your device's 'Downloads' folder.");
+            showNotice('Backup saved', "Check your device's Downloads folder.");
         }
 
         function importData(event) {
@@ -4747,10 +4833,10 @@
                 try {
                     const data = JSON.parse(e.target.result);
                     await applyBackup(data); // restores every field present; history merged by id
-                    alert("Backup imported successfully! The app will now refresh.");
+                    await showNotice('Backup imported', 'The app will reload now.', 'Reload');
                     location.reload();
                 } catch(err) {
-                    alert("Error: Invalid backup file. " + (err && err.message ? err.message : ''));
+                    showNotice('Import failed', 'This is not a valid backup file.' + (err && err.message ? ' ' + err.message : ''));
                 }
             };
             reader.readAsText(file);
@@ -4761,7 +4847,7 @@
             // No load input exists for a time-based exercise, or for one whose every
             // block has been swipe-deleted. This used to throw on .value.
             if (!firstLoadInput) {
-                alert("⚠️ This exercise has no weighted sets to warm up for.");
+                showNotice('Nothing to warm up for', 'This exercise has no weighted sets.');
                 return;
             }
             const targetWeight = loadFieldKg(firstLoadInput);
@@ -4771,7 +4857,7 @@
             const targetReps = firstRepsInput && firstRepsInput.value ? parseFloat(firstRepsInput.value) : 5;
             
             if (!targetWeight || targetWeight <= 0) {
-                alert("⚠️ Please enter your working weight in the first set block before generating warmups!");
+                showNotice('Working weight needed', 'Enter the load of the first working set, then open the warm-up.');
                 return;
             }
             
@@ -6915,8 +7001,8 @@
             if (btn) { btn.innerHTML = EX_TIMER_CHECK_SVG; btn.classList.add('done'); btn.disabled = true; }
         };
 
-        window.editExTimerTarget = function(rowId, currentMin) {
-            const input = prompt('Target minutes:', currentMin);
+        window.editExTimerTarget = async function(rowId, currentMin) {
+            const input = await askValue({ title: 'Target time', value: String(currentMin ?? ''), suffix: 'min', placeholder: '0' });
             if (input === null) return;
             const mins = parseFloat(input);
             if (isNaN(mins) || mins <= 0) return;
@@ -8665,7 +8751,7 @@
             if (!entry) { document.getElementById('pr-video-modal').style.display = 'none'; return; }
             if (url.trim()) {
                 const videoUrl = safePRVideoURL(url);
-                if (!videoUrl) { alert('Enter a complete http:// or https:// video link.'); return; }
+                if (!videoUrl) { showNotice('Video link', 'Enter a complete http:// or https:// video link.'); return; }
                 entry.videoUrl = videoUrl;
             } else {
                 delete entry.videoUrl;
@@ -8799,6 +8885,7 @@
                 },
                 close() {
                     if (!el) return;
+                    if (api.onClose) { const f = api.onClose; api.onClose = null; f(); }
                     el.classList.remove('open');
                     clearTimeout(timer);
                     timer = setTimeout(() => { el.style.display = 'none'; }, 300);
@@ -8806,6 +8893,36 @@
             };
             return api;
         }
+        // The app's own prompt(): one number in a bottom sheet. Resolves the typed text
+        // ('' when Clear is tapped) or null when it is dismissed. Never use the browser's prompt().
+        let valueSheetApi = null;
+        function askValue({ title, context = '', value = '', suffix = '', placeholder = '', saveText = 'Save', clearText = '' }) {
+            valueSheetApi = valueSheetApi || createSheet('value-sheet', 'vs-title');
+            return new Promise(resolve => {
+                let done = false;
+                const finish = v => { if (done) return; done = true; valueSheetApi.onClose = null; valueSheetApi.close(); resolve(v); };
+                const sheet = valueSheetApi.show(`
+                    <div class="sn-head">
+                        <div class="sn-titles"><h2 class="sn-title" id="vs-title">${escapeHtml(title)}</h2>${context ? `<p class="vs-context">${escapeHtml(context)}</p>` : ''}</div>
+                        <button type="button" class="sn-save" data-vs="save">${escapeHtml(saveText)}</button>
+                    </div>
+                    <label class="vs-field"><input class="vs-input" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(title)}">${suffix ? `<span class="vs-suffix">${escapeHtml(suffix)}</span>` : ''}</label>
+                    <div class="sn-foot">
+                        ${clearText ? `<button type="button" class="sn-remove" data-vs="clear">${escapeHtml(clearText)}</button>` : ''}
+                        <button type="button" class="sn-cancel" data-sheet-close>Cancel</button>
+                    </div>`);
+                valueSheetApi.onClose = () => { if (!done) { done = true; resolve(null); } };
+                const input = sheet.querySelector('.vs-input');
+                input.value = value;
+                sheet.querySelector('[data-vs="save"]').addEventListener('click', () => finish(input.value.trim()));
+                const clear = sheet.querySelector('[data-vs="clear"]');
+                if (clear) clear.addEventListener('click', () => finish(''));
+                input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finish(input.value.trim()); } });
+                input.focus({ preventScroll: true });
+                input.select();
+            });
+        }
+
         let wsSheetApi = null;
         function showWorkoutSheet(html) { return (wsSheetApi = wsSheetApi || createSheet('workout-share', 'ws-title')).show(html); }
         function closeWorkoutSheet() { if (wsSheetApi) wsSheetApi.close(); }

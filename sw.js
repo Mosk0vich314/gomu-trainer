@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gomu-trainer-v2026.12.06.1713'; // Increment this!
+const CACHE_NAME = 'gomu-trainer-v2026.12.08.0002'; // Increment this!
 const urlsToCache = [
   './',
   './index.html',

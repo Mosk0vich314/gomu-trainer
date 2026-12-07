@@ -234,6 +234,7 @@ This was intentionally changed from pct-first to RPE-first to support Panash pro
 - `showUndoToast(label, onCommit, onUndo)` — shows a 4-second dismissible toast; calls `onCommit` on timeout, `onUndo` if tapped. Used by all swipe-delete flows. Opening a second toast **commits the first immediately** (`flushPendingUndo`) — it used to silently drop it, so two quick swipe-deletes only ever deleted the second.
 - `rtsPct(rpe, reps)` / `rtsE1RM(weight, reps, rpe)` — the only RTS table lookups (see RTS table).
 - `escapeHtml(str)` / `escapeJsAttr(str)` — HTML text/attribute escaping, and JS-string-in-attribute escaping.
+- `showNotice(title, message, okText)` — the app's alert(): the confirm modal with one button (resolves when tapped). `askValue({ title, context, value, suffix, placeholder, saveText, clearText })` — the app's prompt(): a bottom sheet with one number field, resolving the text, `''` for Clear, or `null` when dismissed. **Never call the browser's `alert()`, `prompt()` or `confirm()`**: they open a browser-styled window on Android.
 - `saveSessionState(key, value)` / `flushSessionState()` — session writes **coalesce** into a cached object and flush on a 150 ms timer (plus on `pagehide` and on tab hide). `safeParse()` flushes first whenever the active session key is read, so no path sees stale data. Passing `undefined` as the value deletes the key.
 
 ## UI patterns
@@ -347,7 +348,7 @@ Both are cleared together on program reset and on program completion (`allDone`)
 Single unified `window.fireConfetti()` function. Always fires a body-burst (works during workout for PR detection). Also appends `.confetti-piece` elements to `.summary-card` if that element is present on screen.
 
 ### Charts
-`drawChart(exName)` in `history-screen`: groups e1RM data by day (`localDateKey`), takes last 7 data points, renders SVG with gradient fill + animated draw (`stroke-dashoffset`). Empty state shows an SVG icon + italic message.
+`drawChart(exName)` in `history-screen`: groups e1RM data by day (`localDateKey`), keeping the set behind each day's best (`set`, raw `name`), filters by the range pills, renders SVG with gradient fill + animated draw (`stroke-dashoffset`). A y-axis on the left carries the scale in the lifter's unit (round tick steps from 1/2/2.5/5 × 10ⁿ); only the peak point keeps a value label; date labels are spaced by pixels (months with the year past ~200 days). Tapping or dragging across the chart (`bindChartTips`) opens `.chart-tip`, a flat bubble with the date, the set (load × reps @ RPE) and its e1RM; a second tap on the same point or a tap outside closes it. The bubble is `pointer-events: none` so a tap under it still reaches the chart, and `#chart-container` is in `SWIPE_ZONES` (`touch-action: pan-y`). Empty state shows an SVG icon + italic message.
 
 ### Iron Vault (`stats-screen`) sections (in order)
 1. Scoreboard (`.vault-board`) — the SBD total from reference 1RMs as the big number, GL points + level, S/B/D under it; then the bodyweight/category row and the bodyweight trend mini-chart
